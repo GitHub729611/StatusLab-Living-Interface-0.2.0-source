@@ -15,12 +15,13 @@ import android.view.WindowManager
 import android.widget.TextView
 import de.robv.android.xposed.XposedBridge
 
-/** Read-only first SystemUI experiment: show battery charging state in a small capsule. */
+/** Read-only SystemUI experiment: keep the charging capsule visible while external power is connected. */
 internal object ChargingCapsule {
     // Hidden Android window type; not exposed in the public SDK constants.
     private const val STATUS_BAR_SUB_PANEL_TYPE = 2017
     @Volatile private var installed = false
     private var pill: TextView? = null
+    private var disconnectToken = 0
 
     fun install(context: Context) {
         if (installed) return
@@ -58,41 +59,92 @@ internal object ChargingCapsule {
             }
             wm.addView(view, params)
 
+            fun show(text: String) {
+                val target = pill ?: return
+                target.text = text
+                if (target.visibility != View.VISIBLE) {
+                    target.visibility = View.VISIBLE
+                    target.animate().cancel()
+                    target.alpha = 0f
+                    target.scaleX = 0.92f
+                    target.scaleY = 0.92f
+                    target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
+                }
+            }
+
+            fun hide() {
+                val target = pill ?: return
+                if (target.visibility == View.VISIBLE) {
+                    target.animate().cancel()
+                    target.animate().alpha(0f).setDuration(180).withEndAction {
+                        target.visibility = View.GONE
+                    }.start()
+                }
+            }
+
+            fun readBatteryState() {
+                val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                val plugged = (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+                val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+                if (connected && level >= 0) {
+                    disconnectToken++
+                    show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
+                        else "⚡ 正在充电 · ${level}%")
+                }
+            }
+
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (intent.action != Intent.ACTION_BATTERY_CHANGED) return
-                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                    val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                        status == BatteryManager.BATTERY_STATUS_FULL
-                    val target = pill ?: return
-                    if (charging && level >= 0) {
-                        target.text = if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
-                            else "⚡ 正在充电 · ${level}%"
-                        if (target.visibility != View.VISIBLE) {
-                            target.visibility = View.VISIBLE
-                            target.animate().cancel()
-                            target.alpha = 0f
-                            target.scaleX = 0.92f
-                            target.scaleY = 0.92f
-                            target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
+                    when (intent.action) {
+                        Intent.ACTION_POWER_CONNECTED -> {
+                            disconnectToken++
+                            readBatteryState()
+                            val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                            val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                            if (level >= 0) show("⚡ 正在充电 · ${level}%") else show("⚡ 正在充电")
                         }
-                    } else if (target.visibility == View.VISIBLE) {
-                        target.animate().cancel()
-                        target.animate().alpha(0f).setDuration(160).withEndAction {
-                            target.visibility = View.GONE
-                        }.start()
+                        Intent.ACTION_POWER_DISCONNECTED -> {
+                            val token = ++disconnectToken
+                            show("↗ 已断开充电")
+                            val target = pill ?: return
+                            target.postDelayed({
+                                if (token == disconnectToken) hide()
+                            }, 1800L)
+                        }
+                        Intent.ACTION_BATTERY_CHANGED -> {
+                            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+                            val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                                status == BatteryManager.BATTERY_STATUS_FULL
+                            if (connected && level >= 0) {
+                                disconnectToken++
+                                show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
+                                    else "⚡ 正在充电 · ${level}%")
+                            }
+                            // Do not hide on a transient NOT_CHARGING battery status.
+                            // The explicit POWER_DISCONNECTED event controls the unplug animation.
+                        }
                     }
                 }
             }
-            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_BATTERY_CHANGED)
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 @Suppress("DEPRECATION")
                 app.registerReceiver(receiver, filter)
             }
-            XposedBridge.log("StatusLab: charging capsule installed.")
+            readBatteryState()
+            XposedBridge.log("StatusLab: persistent charging capsule installed.")
         } catch (t: Throwable) {
             installed = false
             XposedBridge.log("StatusLab: charging capsule install failed: ${t.stackTraceToString()}")
