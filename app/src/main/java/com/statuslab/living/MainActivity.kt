@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         preview.addView(previewCapsule)
         previewCard.addView(space(12))
         previewCard.addView(preview, LinearLayout.LayoutParams(-1, dp(112)))
-        previewCard.addView(text("预览随参数即时变化；当前仅作用于本应用预览。", 11f, muted, false))
+        previewCard.addView(text("预览随参数即时变化；外观滑杆目前仅作用于本应用预览。", 11f, muted, false))
         content.addView(previewCard)
         content.addView(space(14))
 
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
 
         val note = card()
         note.addView(text("适配状态", 16f, Color.WHITE, true))
-        note.addView(text("当前版本提供本地参数保存、交互设置和实时预览。SystemUI / HyperOS 状态栏注入尚未启用，因此这些设置暂时不会改变系统真实状态栏。后续会按小米系统版本逐项适配，避免不稳定的全局 Hook。", 13f, muted, false))
+        note.addView(text("0.4.0 Alpha 已加入首个 SystemUI 实验：充电时尝试显示实时电量胶囊，停止充电后隐藏。外观滑杆目前仍只影响应用内预览。小米 HyperOS 窗口层级需要实机验证；若出现遮挡或异常，请在 LSPosed 停用模块并重启。", 13f, muted, false))
         content.addView(note)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
