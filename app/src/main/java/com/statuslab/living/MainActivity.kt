@@ -12,7 +12,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.ColorStateList
+import android.content.res.ColorStateList
 import android.widget.CompoundButton
 
 class MainActivity : Activity() {
