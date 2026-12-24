@@ -163,10 +163,9 @@ internal object NativeCapsuleTakeover {
             val iterator = pills.iterator()
             while (iterator.hasNext()) {
                 val pill = iterator.next()
-                if (!pill.isAttachedToWindow) {
-                    iterator.remove()
-                    continue
-                }
+                // The plugin creator returns before WindowManager attaches the native
+                // root. Keep the pill registered until that first attachment occurs.
+                if (!pill.isAttachedToWindow) continue
                 when {
                     plugged -> {
                         pill.text = if (level >= 0) "⚡ 正在充电 · ${level}%" else "⚡ 正在充电"
