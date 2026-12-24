@@ -29,7 +29,9 @@ internal object ChargingCapsule {
         if (installed) return
         installed = true
         try {
-            val app = context.applicationContext
+            // Use the hooked Application context directly. On this HyperOS build,
+            // applicationContext unexpectedly returns null inside SystemUI.
+            val app: Context = context
             val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val view = TextView(app).apply {
                 textSize = 12f
