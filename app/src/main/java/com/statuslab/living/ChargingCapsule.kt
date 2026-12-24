@@ -82,6 +82,19 @@ internal object ChargingCapsule {
                 }
             }
 
+            var lastConnected = false
+
+            fun showDisconnected() {
+                val token = ++disconnectToken
+                lastConnected = false
+                show("↗ 已断开充电")
+                val target = pill ?: return
+                target.postDelayed({
+                    if (token == disconnectToken) hide()
+                }, 1800L)
+                XposedBridge.log("StatusLab: unplug transition detected.")
+            }
+
             fun readBatteryState() {
                 val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
@@ -89,6 +102,7 @@ internal object ChargingCapsule {
                 val plugged = (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
                 val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
                     status == BatteryManager.BATTERY_STATUS_FULL
+                lastConnected = connected
                 if (connected && level >= 0) {
                     disconnectToken++
                     show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
@@ -104,16 +118,10 @@ internal object ChargingCapsule {
                             readBatteryState()
                             val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                             val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                            lastConnected = true
                             if (level >= 0) show("⚡ 正在充电 · ${level}%") else show("⚡ 正在充电")
                         }
-                        Intent.ACTION_POWER_DISCONNECTED -> {
-                            val token = ++disconnectToken
-                            show("↗ 已断开充电")
-                            val target = pill ?: return
-                            target.postDelayed({
-                                if (token == disconnectToken) hide()
-                            }, 1800L)
-                        }
+                        Intent.ACTION_POWER_DISCONNECTED -> showDisconnected()
                         Intent.ACTION_BATTERY_CHANGED -> {
                             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
                             val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
@@ -121,12 +129,15 @@ internal object ChargingCapsule {
                             val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
                                 status == BatteryManager.BATTERY_STATUS_FULL
                             if (connected && level >= 0) {
+                                lastConnected = true
                                 disconnectToken++
                                 show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
                                     else "⚡ 正在充电 · ${level}%")
+                            } else if (lastConnected && !connected) {
+                                // Battery state transition is the primary unplug signal; do not rely
+                                // solely on ACTION_POWER_DISCONNECTED being delivered by the ROM.
+                                showDisconnected()
                             }
-                            // Do not hide on a transient NOT_CHARGING battery status.
-                            // The explicit POWER_DISCONNECTED event controls the unplug animation.
                         }
                     }
                 }
