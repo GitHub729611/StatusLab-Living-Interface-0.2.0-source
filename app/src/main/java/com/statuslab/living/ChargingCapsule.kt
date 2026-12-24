@@ -9,16 +9,18 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import de.robv.android.xposed.XposedBridge
 
-/** Read-only SystemUI experiment: keep the charging capsule visible while external power is connected. */
+/** Charging capsule with sticky battery-state polling fallback. */
 internal object ChargingCapsule {
-    // Hidden Android window type; not exposed in the public SDK constants.
     private const val STATUS_BAR_SUB_PANEL_TYPE = 2017
+    private const val POLL_INTERVAL_MS = 500L
     @Volatile private var installed = false
     private var pill: TextView? = null
     private var disconnectToken = 0
@@ -61,15 +63,12 @@ internal object ChargingCapsule {
 
             fun show(text: String) {
                 val target = pill ?: return
+                target.animate().cancel()
                 target.text = text
-                if (target.visibility != View.VISIBLE) {
-                    target.visibility = View.VISIBLE
-                    target.animate().cancel()
-                    target.alpha = 0f
-                    target.scaleX = 0.92f
-                    target.scaleY = 0.92f
-                    target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
-                }
+                target.visibility = View.VISIBLE
+                target.alpha = 1f
+                target.scaleX = 1f
+                target.scaleY = 1f
             }
 
             fun hide() {
@@ -82,11 +81,10 @@ internal object ChargingCapsule {
                 }
             }
 
-            var lastConnected = false
+            var lastPlugged: Boolean? = null
 
             fun showDisconnected() {
                 val token = ++disconnectToken
-                lastConnected = false
                 show("↗ 已断开充电")
                 val target = pill ?: return
                 target.postDelayed({
@@ -95,67 +93,60 @@ internal object ChargingCapsule {
                 XposedBridge.log("StatusLab: unplug transition detected.")
             }
 
-            fun readBatteryState() {
+            fun samplePowerState(source: String) {
                 val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+                // Use EXTRA_PLUGGED only: EXTRA_STATUS may briefly remain CHARGING after unplug.
                 val plugged = (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-                val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                    status == BatteryManager.BATTERY_STATUS_FULL
-                lastConnected = connected
-                if (connected && level >= 0) {
+                val previous = lastPlugged
+                if (previous == null) {
+                    lastPlugged = plugged
+                    if (plugged) show(if (level >= 0) "⚡ 正在充电 · ${level}%" else "⚡ 正在充电")
+                    XposedBridge.log("StatusLab: initial plugged=$plugged source=$source")
+                    return
+                }
+                if (plugged) {
+                    lastPlugged = true
                     disconnectToken++
-                    show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
-                        else "⚡ 正在充电 · ${level}%")
+                    show(if (level >= 0) "⚡ 正在充电 · ${level}%" else "⚡ 正在充电")
+                } else if (previous) {
+                    lastPlugged = false
+                    showDisconnected()
                 }
             }
 
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    when (intent.action) {
-                        Intent.ACTION_POWER_CONNECTED -> {
-                            disconnectToken++
-                            readBatteryState()
-                            val sticky = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                            val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                            lastConnected = true
-                            if (level >= 0) show("⚡ 正在充电 · ${level}%") else show("⚡ 正在充电")
-                        }
-                        Intent.ACTION_POWER_DISCONNECTED -> showDisconnected()
-                        Intent.ACTION_BATTERY_CHANGED -> {
-                            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                            val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-                            val connected = plugged || status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                                status == BatteryManager.BATTERY_STATUS_FULL
-                            if (connected && level >= 0) {
-                                lastConnected = true
-                                disconnectToken++
-                                show(if (status == BatteryManager.BATTERY_STATUS_FULL) "✓ 电量已充满"
-                                    else "⚡ 正在充电 · ${level}%")
-                            } else if (lastConnected && !connected) {
-                                // Battery state transition is the primary unplug signal; do not rely
-                                // solely on ACTION_POWER_DISCONNECTED being delivered by the ROM.
-                                showDisconnected()
-                            }
-                        }
-                    }
+                    XposedBridge.log("StatusLab: received ${intent.action}")
+                    samplePowerState(intent.action ?: "broadcast")
                 }
             }
-
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
             }
             if (android.os.Build.VERSION.SDK_INT >= 33) {
-                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             } else {
                 @Suppress("DEPRECATION")
                 app.registerReceiver(receiver, filter)
             }
-            readBatteryState()
-            XposedBridge.log("StatusLab: persistent charging capsule installed.")
+
+            samplePowerState("initial")
+            val handler = Handler(Looper.getMainLooper())
+            val poll = object : Runnable {
+                override fun run() {
+                    try {
+                        samplePowerState("poll")
+                    } catch (t: Throwable) {
+                        XposedBridge.log("StatusLab: power poll failed: ${t.message}")
+                    }
+                    handler.postDelayed(this, POLL_INTERVAL_MS)
+                }
+            }
+            handler.postDelayed(poll, POLL_INTERVAL_MS)
+            XposedBridge.log("StatusLab: capsule installed; 500ms battery polling enabled.")
         } catch (t: Throwable) {
             installed = false
             XposedBridge.log("StatusLab: charging capsule install failed: ${t.stackTraceToString()}")
