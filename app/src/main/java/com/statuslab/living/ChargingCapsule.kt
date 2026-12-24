@@ -17,6 +17,8 @@ import de.robv.android.xposed.XposedBridge
 
 /** Read-only first SystemUI experiment: show battery charging state in a small capsule. */
 internal object ChargingCapsule {
+    // Hidden Android window type; not exposed in the public SDK constants.
+    private const val STATUS_BAR_SUB_PANEL_TYPE = 2017
     @Volatile private var installed = false
     private var pill: TextView? = null
 
@@ -44,7 +46,7 @@ internal object ChargingCapsule {
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_STATUS_BAR_SUB_PANEL,
+                STATUS_BAR_SUB_PANEL_TYPE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
