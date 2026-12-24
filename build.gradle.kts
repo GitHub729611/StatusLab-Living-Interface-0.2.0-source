@@ -1,30 +1,4 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
-
-android {
-    namespace = "com.statuslab.living"
-    compileSdk = 35
-
-    defaultConfig {
-        applicationId = "com.statuslab.living"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-architecture"
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
-
-dependencies {
-    compileOnly("de.robv.android.xposed:api:82")
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
 }
