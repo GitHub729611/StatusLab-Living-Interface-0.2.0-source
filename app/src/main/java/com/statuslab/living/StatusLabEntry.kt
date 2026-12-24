@@ -9,14 +9,14 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 import de.robv.android.xposed.XC_MethodHook
 
 /**
- * HyperOS entry point. The native Dynamic Island classes are loaded by the
- * MIUI SystemUI plugin class loader, so locate the creator when that class loads.
+ * Stable HyperOS entry point.
+ * Native Dynamic Island integration is intentionally disabled in this recovery release.
  */
 class StatusLabEntry : IXposedHookLoadPackage {
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != "com.android.systemui") return
 
-        XposedBridge.log("StatusLab: SystemUI detected; installing native-island discovery hook.")
+        XposedBridge.log("StatusLab: SystemUI detected; installing safe charging capsule hook.")
         try {
             XposedHelpers.findAndHookMethod(
                 Application::class.java,
@@ -26,15 +26,19 @@ class StatusLabEntry : IXposedHookLoadPackage {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         val app = param.thisObject as? Application ?: return
                         if (app.packageName != "com.android.systemui") return
+
                         XposedBridge.log("StatusLab: SystemUI Application.attach reached.")
-                        NativeCapsuleTakeover.initialize(app)
-                        NativeCapsuleTakeover.watchPluginClassLoader()
+                        try {
+                            ChargingCapsule.install(app)
+                        } catch (t: Throwable) {
+                            XposedBridge.log("StatusLab: capsule initialization failed: ${t.stackTraceToString()}")
+                        }
                     }
                 }
             )
-            XposedBridge.log("StatusLab: Application.attach hook installed.")
+            XposedBridge.log("StatusLab: safe Application.attach hook installed.")
         } catch (t: Throwable) {
-            XposedBridge.log("StatusLab: entry hook failed: ${t.stackTraceToString()}")
+            XposedBridge.log("StatusLab: Application.attach hook failed: ${t.stackTraceToString()}")
         }
     }
 }
