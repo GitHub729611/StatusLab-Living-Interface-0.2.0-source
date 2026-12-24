@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         scroll.addView(content)
         content.addView(text("STATUSLAB", 12f, accent, true).apply { letterSpacing = .22f })
         content.addView(text("Living Interface", 30f, Color.WHITE, true))
-        content.addView(text("液态玻璃 · 状态栏实验室  0.3.0 Preview", 13f, muted, false))
+        content.addView(text("液态玻璃 · 状态栏实验室  0.5.0 Native Preview", 13f, muted, false))
         content.addView(space(18))
 
         val previewCard = card()
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
 
         val note = card()
         note.addView(text("适配状态", 16f, Color.WHITE, true))
-        note.addView(text("0.4.0 Alpha 已加入首个 SystemUI 实验：充电时尝试显示实时电量胶囊，停止充电后隐藏。外观滑杆目前仍只影响应用内预览。小米 HyperOS 窗口层级需要实机验证；若出现遮挡或异常，请在 LSPosed 停用模块并重启。", 13f, muted, false))
+        note.addView(text("0.5.0 Alpha 正在实验接入小米原生动态岛窗口：尝试在原生窗口内部显示 StatusLab 充电胶囊，不再创建独立悬浮窗。此版本不会关闭原生动态岛控制器；窗口位置、层级及不同通知场景仍需实机验证。若出现异常，请在 LSPosed 停用模块并重启。", 13f, muted, false))
         content.addView(note)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
