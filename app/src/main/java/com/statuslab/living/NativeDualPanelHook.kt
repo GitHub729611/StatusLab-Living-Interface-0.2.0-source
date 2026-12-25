@@ -130,8 +130,26 @@ internal object NativeDualPanelHook {
             // before updatePanelSize() writes it into both RecyclerViews.
             XposedHelpers.callMethod(controller, "updatePanelStyle")
             logGeometry("AFTER_UPDATE_STYLE", container, leftPanel, rightPanel)
+
+            // MIUI's style refresh restores its resource-defined end margin
+            // (observed as 61px on the target device). Reapply our gap and
+            // explicitly clear that stale margin after the refresh.
+            XposedHelpers.setIntField(controller, "panelMargin", gapPx)
+            val leftLayoutParams = leftPanel.layoutParams
+            if (leftLayoutParams is ViewGroup.MarginLayoutParams) {
+                leftLayoutParams.rightMargin = 0
+                leftPanel.layoutParams = leftLayoutParams
+            }
+
             XposedHelpers.setIntField(controller, "panelWidth", columnWidthPx)
             XposedHelpers.callMethod(controller, "updatePanelSize")
+
+            // updatePanelSize owns widths; keep the stale native margin cleared.
+            val finalLeftLayoutParams = leftPanel.layoutParams
+            if (finalLeftLayoutParams is ViewGroup.MarginLayoutParams) {
+                finalLeftLayoutParams.rightMargin = 0
+                leftPanel.layoutParams = finalLeftLayoutParams
+            }
             logGeometry("AFTER_UPDATE_SIZE", container, leftPanel, rightPanel)
 
             val distributor = XposedHelpers.getObjectField(controller, "distributor")
