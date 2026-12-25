@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -27,6 +28,7 @@ internal object NativeDualPanelHook {
     @Volatile private var pluginContext: Context? = null
     private val applying = AtomicBoolean(false)
     private val appliedOnce = AtomicBoolean(false)
+    private val geometryListenerPending = AtomicBoolean(false)
 
     @Synchronized
     fun install(loader: ClassLoader, context: Context) {
@@ -107,6 +109,8 @@ internal object NativeDualPanelHook {
             val rightPanel = XposedHelpers.getObjectField(controller, "rightMainPanel") as? View
                 ?: throw IllegalStateException("rightMainPanel is unavailable")
 
+            logGeometry("BEFORE", container, leftPanel, rightPanel)
+
             val availableWidthPx = container.width.takeIf { it > 0 }
                 ?: context.resources.displayMetrics.widthPixels
             val availableWidthDp = availableWidthPx / density
@@ -121,18 +125,23 @@ internal object NativeDualPanelHook {
             // it updates the container width and right-panel positioning.
             XposedHelpers.setIntField(controller, "panelWidth", columnWidthPx)
             XposedHelpers.callMethod(controller, "setUseSeparatedPanels", true)
+            logGeometry("AFTER_SET_SEPARATED", container, leftPanel, rightPanel)
             XposedHelpers.setIntField(controller, "panelMargin", gapPx)
             XposedHelpers.callMethod(controller, "updatePanelStyle")
+            logGeometry("AFTER_UPDATE_STYLE", container, leftPanel, rightPanel)
             XposedHelpers.callMethod(controller, "updatePanelSize")
+            logGeometry("AFTER_UPDATE_SIZE", container, leftPanel, rightPanel)
 
             val distributor = XposedHelpers.getObjectField(controller, "distributor")
                 ?: throw IllegalStateException("native distributor is unavailable")
             XposedHelpers.callMethod(distributor, "distributePanels", true)
+            logGeometry("AFTER_DISTRIBUTE", container, leftPanel, rightPanel)
             XposedHelpers.callMethod(distributor, "handleNotifyChanged", false, false)
 
             leftPanel.requestLayout()
             rightPanel.requestLayout()
             container.requestLayout()
+            scheduleGeometryAfterLayout(container, leftPanel, rightPanel, reason)
             appliedOnce.set(true)
 
             XposedBridge.log(
@@ -148,5 +157,76 @@ internal object NativeDualPanelHook {
         } finally {
             applying.set(false)
         }
+    }
+
+    private fun scheduleGeometryAfterLayout(
+        container: ViewGroup,
+        leftPanel: View,
+        rightPanel: View,
+        reason: String
+    ) {
+        if (!geometryListenerPending.compareAndSet(false, true)) return
+        val observer = container.viewTreeObserver
+        if (!observer.isAlive) {
+            geometryListenerPending.set(false)
+            XposedBridge.log("StatusLab Geometry POST: observer is not alive; reason=$reason")
+            return
+        }
+        val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                try {
+                    val current = container.viewTreeObserver
+                    if (current.isAlive) current.removeOnGlobalLayoutListener(this)
+                    logGeometry("POST_LAYOUT", container, leftPanel, rightPanel, reason)
+                } catch (t: Throwable) {
+                    XposedBridge.log("StatusLab Geometry POST_LAYOUT failed: ${t.javaClass.name}: ${t.message}")
+                } finally {
+                    geometryListenerPending.set(false)
+                }
+            }
+        }
+        observer.addOnGlobalLayoutListener(listener)
+    }
+
+    private fun logGeometry(
+        stage: String,
+        container: ViewGroup,
+        leftPanel: View,
+        rightPanel: View,
+        reason: String = ""
+    ) {
+        XposedBridge.log(
+            "StatusLab Geometry $stage: " +
+                "container={${viewGeometry(container)}}; " +
+                "left={${viewGeometry(leftPanel)}}; " +
+                "right={${viewGeometry(rightPanel)}}; " +
+                "reason=$reason"
+        )
+        val parent = container.parent as? View
+        if (parent != null) {
+            XposedBridge.log("StatusLab Geometry $stage PARENT: ${viewGeometry(parent)}")
+        }
+    }
+
+    private fun viewGeometry(view: View): String {
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        val lp = view.layoutParams
+        val margins = (lp as? ViewGroup.MarginLayoutParams)?.let {
+            " margins=${it.leftMargin},${it.topMargin},${it.rightMargin},${it.bottomMargin}"
+        } ?: ""
+        val gravity = try {
+            val field = lp?.javaClass?.getField("gravity")
+            field?.getInt(lp)?.toString() ?: "n/a"
+        } catch (_: Throwable) {
+            "n/a"
+        }
+        return "class=${view.javaClass.simpleName}" +
+            " size=${view.width}x${view.height}" +
+            " bounds=${view.left},${view.top},${view.right},${view.bottom}" +
+            " screen=${location[0]},${location[1]}" +
+            " padding=${view.paddingLeft},${view.paddingTop},${view.paddingRight},${view.paddingBottom}" +
+            " lp=${lp?.javaClass?.simpleName}:${lp?.width}x${lp?.height}" +
+            " gravity=$gravity$margins"
     }
 }
