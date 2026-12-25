@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         scroll.addView(content)
         content.addView(text("STATUSLAB", 12f, accent, true).apply { letterSpacing = .22f })
         content.addView(text("Living Interface", 30f, Color.WHITE, true))
-        content.addView(text("液态玻璃 · StatusLab 0.7.0 Layout Preview", 13f, muted, false))
+        content.addView(text("液态玻璃 · StatusLab 0.7.1 Verified Build", 13f, muted, false))
         content.addView(space(18))
 
         val previewCard = card()
@@ -106,7 +106,7 @@ class MainActivity : Activity() {
 
         val previewLaunch = card()\n        previewLaunch.addView(text("控制中心布局预览", 16f, Color.WHITE, true))\n        previewLaunch.addView(text("按照你提供的参考图制作的独立界面原型；本阶段按钮为视觉示意，尚未接管系统控制中心。", 12f, muted, false))\n        val openPreview = android.widget.Button(this).apply { text = "打开 Liquid Glass 控制中心" }\n        openPreview.setOnClickListener { startActivity(android.content.Intent(this, LiquidGlassControlCenterActivity::class.java)) }\n        previewLaunch.addView(openPreview)\n        content.addView(previewLaunch)\n        content.addView(space(14))\n\n        val note = card()
         note.addView(text("适配状态", 16f, Color.WHITE, true))
-        note.addView(text("0.7.0 当前阶段先提供独立控制中心布局原型，快捷按钮及滑块尚未接入系统服务。现有充电胶囊和插件加载诊断逻辑保持不变。", 13f, muted, false))
+        note.addView(text("0.7.1 当前阶段先提供独立控制中心布局原型，快捷按钮及滑块尚未接入系统服务。现有充电胶囊和插件加载诊断逻辑保持不变。", 13f, muted, false))
         content.addView(note)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
