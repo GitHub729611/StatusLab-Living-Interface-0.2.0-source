@@ -1,22 +1,22 @@
 # StatusLab · Living Interface + Liquid Glass System
 
-版本：0.2.0（架构骨架）
+版本：0.8.0-alpha-native-volume-left
 
-这是一个独立的 Android / LSPosed 模块工程起点，面向 Xiaomi 15 Pro / HyperOS。
-**当前版本仅包含工程骨架、架构配置和功能登记；不代表完整功能已实现，也未完成目标设备编译或实机验证。**
+## 本阶段实现范围
+- 在 MIUI 原生控制中心插件加载后，通过已验证的插件 ClassLoader 安装精确 Hook。
+- 仅在竖屏时，将原生 `VolumeSliderController.getRightOrLeft()` 的分栏结果改为左侧。
+- 音量滑块仍由 MIUI 原生控制器、ViewHolder、SeekBar、触摸回调和 Adapter 生命周期管理。
+- 横屏不改变原生分栏结果。
+- 保留现有只读插件加载诊断，增加插件与 Context ClassLoader 一致性检查。
 
-## 当前内容
-- Android Kotlin 工程与 LSPosed 入口骨架
-- SystemUI 进程加载日志（不修改系统 UI）
-- Glass Surface Engine 材质参数模型
-- 系统面板目标登记表
-- 功能状态目录与开发说明
-- GitHub Actions 构建工作流
+## 明确未完成
+- 本版本不是完整液态玻璃控制中心。
+- 音乐卡片、亮度布局、快捷开关重排、模糊材质仍未接入原生控制中心。
+- 需要在目标 Xiaomi 15 Pro / HyperOS 4.0.5.0 实机验证后，才能标记为设备已验证。
 
-## 目标方向
-1. Living Interface：事件驱动状态栏、动态胶囊、手势与情境信息。
-2. Liquid Glass System：控制中心、亮度、音量、通知、电源菜单、锁屏快捷方式、最近任务统一材质。
-3. StatusLab Studio：统一参数、主题、动画和模块管理。
-
-## 重要说明
-HyperOS 不同系统面板可能分属不同进程或插件。开发时必须先采集目标 ROM 的类、布局和运行时信息，再逐项适配；不可假设所有面板都由 `com.android.systemui` 中同一组类实现。
+## 安全边界
+- 不 Hook 全局 ClassLoader.loadClass。
+- 不替换控制中心根 View 或 RecyclerView。
+- 不绕过 MIUI 原生 Adapter、面板路由、动画或生命周期。
+- 不修改 ChargingCapsule.kt；其既有充电与断开提示逻辑保持原样。
+- Hook 失败只记录日志，不阻止 SystemUI 启动。
