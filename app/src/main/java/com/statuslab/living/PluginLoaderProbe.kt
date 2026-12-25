@@ -82,6 +82,7 @@ object PluginLoaderProbe {
                             if (isControlCenter) {
                                 if (pluginObjectLoader === pluginLoader) {
                                     NativePanelLayoutHook.install(pluginLoader, pluginContext)
+                                    NativeDualPanelHook.install(pluginLoader, pluginContext)
                                 } else {
                                     XposedBridge.log(
                                         "StatusLab NativePanel: skipped; plugin and context class loaders differ."
