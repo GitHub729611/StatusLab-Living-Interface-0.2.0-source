@@ -34,11 +34,11 @@ class StatusLabEntry : IXposedHookLoadPackage {
                             XposedBridge.log("StatusLab: capsule initialization failed: ${t.stackTraceToString()}")
                         }
 
-                        // Diagnostic only: never load or initialize MIUI plugin classes here.
                         try {
                             PluginLoaderProbe.inspect(app)
+                            PluginLoaderProbe.install(app.classLoader)
                         } catch (t: Throwable) {
-                            XposedBridge.log("StatusLab: plugin loader probe failed: ${t.stackTraceToString()}")
+                            XposedBridge.log("StatusLab: plugin loader probe setup failed: ${t.stackTraceToString()}")
                         }
                     }
                 }
