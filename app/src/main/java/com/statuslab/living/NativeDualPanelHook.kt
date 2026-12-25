@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import android.widget.LinearLayout
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -137,24 +136,6 @@ internal object NativeDualPanelHook {
             // explicitly clear that stale margin after the refresh.
             XposedHelpers.setIntField(controller, "panelMargin", gapPx)
 
-            // In portrait MIUI keeps mainPanelContainer vertical even after
-            // setUseSeparatedPanels(true). Adding the left RecyclerView alone
-            // therefore stacks it instead of creating two side-by-side columns.
-            // Preserve MIUI's native views/adapters, but switch their existing
-            // LinearLayout container to horizontal after the native style pass.
-            if (container is LinearLayout) {
-                val previousOrientation = container.orientation
-                container.orientation = LinearLayout.HORIZONTAL
-                XposedBridge.log(
-                    "StatusLab DualPanel: mainPanelContainer orientation " +
-                        "$previousOrientation -> HORIZONTAL"
-                )
-            } else {
-                throw IllegalStateException(
-                    "mainPanelContainer is not LinearLayout: ${container.javaClass.name}"
-                )
-            }
-
             val leftLayoutParams = leftPanel.layoutParams
             if (leftLayoutParams is ViewGroup.MarginLayoutParams) {
                 leftLayoutParams.rightMargin = gapPx
@@ -255,11 +236,7 @@ internal object NativeDualPanelHook {
         val margins = (lp as? ViewGroup.MarginLayoutParams)?.let {
             " margins=${it.leftMargin},${it.topMargin},${it.rightMargin},${it.bottomMargin}"
         } ?: ""
-        val containerInfo = when (view) {
-            is LinearLayout -> " orientation=${if (view.orientation == LinearLayout.HORIZONTAL) "HORIZONTAL" else "VERTICAL"} childCount=${view.childCount}"
-            is ViewGroup -> " childCount=${view.childCount}"
-            else -> ""
-        }
+        val containerInfo = if (view is ViewGroup) " childCount=${view.childCount}" else ""
         val gravity = try {
             val field = lp?.javaClass?.getField("gravity")
             field?.getInt(lp)?.toString() ?: "n/a"
