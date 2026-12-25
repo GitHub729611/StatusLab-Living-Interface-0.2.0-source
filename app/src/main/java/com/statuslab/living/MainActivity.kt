@@ -53,7 +53,7 @@ class MainActivity : Activity() {
         scroll.addView(content)
         content.addView(text("STATUSLAB", 12f, accent, true).apply { letterSpacing = .22f })
         content.addView(text("Living Interface", 30f, Color.WHITE, true))
-        content.addView(text("液态玻璃 · 状态栏实验室  0.5.0 Native Preview", 13f, muted, false))
+        content.addView(text("液态玻璃 · StatusLab 0.7.0 Layout Preview", 13f, muted, false))
         content.addView(space(18))
 
         val previewCard = card()
@@ -104,9 +104,9 @@ class MainActivity : Activity() {
         content.addView(features)
         content.addView(space(14))
 
-        val note = card()
+        val previewLaunch = card()\n        previewLaunch.addView(text("控制中心布局预览", 16f, Color.WHITE, true))\n        previewLaunch.addView(text("按照你提供的参考图制作的独立界面原型；本阶段按钮为视觉示意，尚未接管系统控制中心。", 12f, muted, false))\n        val openPreview = android.widget.Button(this).apply { text = "打开 Liquid Glass 控制中心" }\n        openPreview.setOnClickListener { startActivity(android.content.Intent(this, LiquidGlassControlCenterActivity::class.java)) }\n        previewLaunch.addView(openPreview)\n        content.addView(previewLaunch)\n        content.addView(space(14))\n\n        val note = card()
         note.addView(text("适配状态", 16f, Color.WHITE, true))
-        note.addView(text("0.5.0 Alpha 正在实验接入小米原生动态岛窗口：尝试在原生窗口内部显示 StatusLab 充电胶囊，不再创建独立悬浮窗。此版本不会关闭原生动态岛控制器；窗口位置、层级及不同通知场景仍需实机验证。若出现异常，请在 LSPosed 停用模块并重启。", 13f, muted, false))
+        note.addView(text("0.7.0 当前阶段先提供独立控制中心布局原型，快捷按钮及滑块尚未接入系统服务。现有充电胶囊和插件加载诊断逻辑保持不变。", 13f, muted, false))
         content.addView(note)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
