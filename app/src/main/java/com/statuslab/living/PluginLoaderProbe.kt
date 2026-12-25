@@ -1,17 +1,14 @@
 package com.statuslab.living
 
 import android.app.Application
+import android.content.Context
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 
 /**
- * Read-only diagnostic for the SystemUI-owned MIUI plugin lifecycle.
- *
- * It hooks only PluginInstance.loadPlugin() in SystemUI's own class loader.
- * After a plugin has loaded, it reads the already-created PluginContextWrapper
- * and reports loader identities. It does not load panel classes, invoke plugin
- * methods, change views, or modify plugin state.
+ * Inspects the already-loaded MIUI plugin context and installs one narrowly
+ * scoped layout hook after MiuiControlCenter has loaded.
  */
 object PluginLoaderProbe {
     @Volatile
@@ -53,13 +50,15 @@ object PluginLoaderProbe {
                         try {
                             val component = XposedHelpers.getObjectField(param.thisObject, "componentName")
                             val componentName = component?.toString() ?: "unknown"
-                            val isTarget = componentName.contains("miui.systemui.volume.VolumeDialogPlugin") ||
+                            val isVolumePlugin =
+                                componentName.contains("miui.systemui.volume.VolumeDialogPlugin")
+                            val isControlCenter =
                                 componentName.contains("miui.systemui.controlcenter.MiuiControlCenter")
-                            if (!isTarget) return
+                            if (!isVolumePlugin && !isControlCenter) return
 
                             val pluginData = XposedHelpers.getObjectField(param.thisObject, "pluginData")
                                 ?: return
-                            val pluginContext = XposedHelpers.getObjectField(pluginData, "context")
+                            val pluginContext = XposedHelpers.getObjectField(pluginData, "context") as? Context
                                 ?: return
                             val plugin = XposedHelpers.getObjectField(pluginData, "plugin")
                             val pluginLoader = XposedHelpers.getObjectField(pluginContext, "classLoader") as? ClassLoader
@@ -79,6 +78,16 @@ object PluginLoaderProbe {
                             XposedBridge.log(
                                 "StatusLab PluginProbe: plugin/context loader same=${pluginObjectLoader === pluginLoader}"
                             )
+
+                            if (isControlCenter) {
+                                if (pluginObjectLoader === pluginLoader) {
+                                    NativePanelLayoutHook.install(pluginLoader, pluginContext)
+                                } else {
+                                    XposedBridge.log(
+                                        "StatusLab NativePanel: skipped; plugin and context class loaders differ."
+                                    )
+                                }
+                            }
                         } catch (t: Throwable) {
                             XposedBridge.log(
                                 "StatusLab PluginProbe: post-load inspection failed: ${t.javaClass.name}: ${t.message}"
