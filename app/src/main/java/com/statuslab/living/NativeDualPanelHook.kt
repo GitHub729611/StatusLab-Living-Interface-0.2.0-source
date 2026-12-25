@@ -115,24 +115,15 @@ internal object NativeDualPanelHook {
             val columnWidthPx = ((availableWidthPx - sideInsetPx * 2 - gapPx) / 2)
                 .coerceAtLeast((120f * density).toInt())
 
-            // MIUI stores these dimensions in pixels, just like its own
-            // getDimensionPixelSize() resource values.
+            // Keep the dynamically calculated column width, but let MIUI own
+            // all panel/container margins, gravity and LayoutParams. The native
+            // updatePanelStyle() is required after enabling separated panels:
+            // it updates the container width and right-panel positioning.
             XposedHelpers.setIntField(controller, "panelWidth", columnWidthPx)
             XposedHelpers.callMethod(controller, "setUseSeparatedPanels", true)
             XposedHelpers.setIntField(controller, "panelMargin", gapPx)
+            XposedHelpers.callMethod(controller, "updatePanelStyle")
             XposedHelpers.callMethod(controller, "updatePanelSize")
-
-            // updatePanelSize owns the native width sizing; preserve the
-            // compact center gutter on the left RecyclerView as well.
-            (leftPanel.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
-                params.width = columnWidthPx
-                params.marginEnd = gapPx
-                leftPanel.layoutParams = params
-            }
-            (rightPanel.layoutParams as? ViewGroup.LayoutParams)?.let { params ->
-                params.width = columnWidthPx
-                rightPanel.layoutParams = params
-            }
 
             val distributor = XposedHelpers.getObjectField(controller, "distributor")
                 ?: throw IllegalStateException("native distributor is unavailable")
