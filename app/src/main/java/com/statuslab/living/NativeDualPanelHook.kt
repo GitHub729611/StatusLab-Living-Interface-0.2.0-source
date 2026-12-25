@@ -61,6 +61,36 @@ internal object NativeDualPanelHook {
                 }
             )
 
+            // MIUI recalculates this flag from getInVerticalMode() during
+            // resource/style refresh. In portrait that native check disables
+            // separated panels again. Override only the final decision, after
+            // MIUI has completed its own updateUseSeparatedPanels() method.
+            XposedHelpers.findAndHookMethod(
+                MAIN_PANEL,
+                loader,
+                "updateUseSeparatedPanels",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        if (applying.get()) return
+                        val orientation = context.resources.configuration.orientation
+                        if (orientation != Configuration.ORIENTATION_PORTRAIT) return
+                        try {
+                            panelController = param.thisObject
+                            XposedHelpers.callMethod(param.thisObject, "setUseSeparatedPanels", true)
+                            XposedBridge.log(
+                                "StatusLab DualPanel: overrode MIUI updateUseSeparatedPanels() " +
+                                    "to keep native separated panels enabled in portrait."
+                            )
+                        } catch (t: Throwable) {
+                            XposedBridge.log(
+                                "StatusLab DualPanel: separated-panel override failed safely: " +
+                                    "${t.javaClass.name}: ${t.message}"
+                            )
+                        }
+                    }
+                }
+            )
+
             // MIUI redistributes everything to the right side after some style
             // and configuration changes. Reapply only when its own request was
             // the single-column path; our true-distribution call is ignored.
