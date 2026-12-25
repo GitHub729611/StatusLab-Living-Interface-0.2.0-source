@@ -119,16 +119,18 @@ internal object NativeDualPanelHook {
             val columnWidthPx = ((availableWidthPx - sideInsetPx * 2 - gapPx) / 2)
                 .coerceAtLeast((120f * density).toInt())
 
-            // Keep the dynamically calculated column width, but let MIUI own
-            // all panel/container margins, gravity and LayoutParams. The native
-            // updatePanelStyle() is required after enabling separated panels:
-            // it updates the container width and right-panel positioning.
-            XposedHelpers.setIntField(controller, "panelWidth", columnWidthPx)
+            // MIUI copies panelMargin into the left panel's end margin when
+            // separated panels are enabled, so set it BEFORE that transition.
+            XposedHelpers.setIntField(controller, "panelMargin", gapPx)
             XposedHelpers.callMethod(controller, "setUseSeparatedPanels", true)
             logGeometry("AFTER_SET_SEPARATED", container, leftPanel, rightPanel)
-            XposedHelpers.setIntField(controller, "panelMargin", gapPx)
+
+            // updatePanelStyle() may refresh panelWidth from MIUI resources.
+            // Apply our pixel width AFTER the native style refresh, immediately
+            // before updatePanelSize() writes it into both RecyclerViews.
             XposedHelpers.callMethod(controller, "updatePanelStyle")
             logGeometry("AFTER_UPDATE_STYLE", container, leftPanel, rightPanel)
+            XposedHelpers.setIntField(controller, "panelWidth", columnWidthPx)
             XposedHelpers.callMethod(controller, "updatePanelSize")
             logGeometry("AFTER_UPDATE_SIZE", container, leftPanel, rightPanel)
 
