@@ -11,8 +11,8 @@ android {
         applicationId = "com.statuslab.living"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.7.0-alpha-layout-preview"
+        versionCode = 14
+        versionName = "0.7.1-alpha-verified"
     }
 
     compileOptions {
