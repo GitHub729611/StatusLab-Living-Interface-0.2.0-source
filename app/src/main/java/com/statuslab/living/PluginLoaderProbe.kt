@@ -80,14 +80,18 @@ object PluginLoaderProbe {
                             )
 
                             if (isControlCenter) {
-                                if (pluginObjectLoader === pluginLoader) {
-                                    NativePanelLayoutHook.install(pluginLoader, pluginContext)
-                                    NativeDualPanelHook.install(pluginLoader, pluginContext)
-                                } else {
+                                // The plugin instance may be defined by a parent/delegating
+                                // loader while its Context exposes the loader that resolves
+                                // the MIUI implementation classes. Identity equality is not
+                                // a validity requirement; let the targeted class lookup decide.
+                                if (pluginObjectLoader !== pluginLoader) {
                                     XposedBridge.log(
-                                        "StatusLab NativePanel: skipped; plugin and context class loaders differ."
+                                        "StatusLab PluginProbe: plugin/context loaders differ; " +
+                                            "continuing with the plugin Context loader for target lookup."
                                     )
                                 }
+                                NativePanelLayoutHook.install(pluginLoader, pluginContext)
+                                NativeDualPanelHook.install(pluginLoader, pluginContext)
                             }
                         } catch (t: Throwable) {
                             XposedBridge.log(
