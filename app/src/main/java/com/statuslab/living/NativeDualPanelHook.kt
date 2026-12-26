@@ -226,12 +226,21 @@ internal object NativeDualPanelHook {
         val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
             override fun onGlobalLayout() {
                 try {
+                    val parent = container.parent as? View
+                    val ready = container.visibility == View.VISIBLE &&
+                        (parent == null || parent.visibility == View.VISIBLE) &&
+                        container.width > 0 && container.height > 0 &&
+                        leftPanel.width > 0 && leftPanel.height > 0 &&
+                        rightPanel.width > 0 && rightPanel.height > 0 &&
+                        container.isLaidOut && leftPanel.isLaidOut && rightPanel.isLaidOut
+                    if (!ready) return
+
+                    logGeometry("POST_LAYOUT_VISIBLE", container, leftPanel, rightPanel, reason)
                     val current = container.viewTreeObserver
                     if (current.isAlive) current.removeOnGlobalLayoutListener(this)
-                    logGeometry("POST_LAYOUT", container, leftPanel, rightPanel, reason)
+                    geometryListenerPending.set(false)
                 } catch (t: Throwable) {
-                    XposedBridge.log("StatusLab Geometry POST_LAYOUT failed: ${t.javaClass.name}: ${t.message}")
-                } finally {
+                    XposedBridge.log("StatusLab Geometry POST_LAYOUT_VISIBLE failed: ${t.javaClass.name}: ${t.message}")
                     geometryListenerPending.set(false)
                 }
             }
