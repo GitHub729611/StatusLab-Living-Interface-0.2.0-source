@@ -141,18 +141,32 @@ internal object NativeDualPanelHook {
 
             logGeometry("BEFORE", container, leftPanel, rightPanel)
 
-            val availableWidthPx = container.width.takeIf { it > 0 }
-                ?: context.resources.displayMetrics.widthPixels
-            val availableWidthDp = availableWidthPx / density
-            val sideInsetPx = (16f * density).toInt()
             val gapPx = (12f * density).toInt()
-            val columnWidthPx = ((availableWidthPx - sideInsetPx * 2 - gapPx) / 2)
-                .coerceAtLeast((120f * density).toInt())
 
-            // MIUI copies panelMargin into the left panel's end margin when
-            // separated panels are enabled, so set it BEFORE that transition.
+            // Enable MIUI's native separated-panel mode first. onChildrenCreated()
+            // can run before the container has its final measured width; using the
+            // display width at that point can bake an incorrect panelWidth into the
+            // controller. Wait for the real container measurement before sizing.
             XposedHelpers.setIntField(controller, "panelMargin", gapPx)
             XposedHelpers.callMethod(controller, "setUseSeparatedPanels", true)
+            container.requestLayout()
+            leftPanel.requestLayout()
+            rightPanel.requestLayout()
+
+            if (!container.isLaidOut || container.width <= 0) {
+                XposedBridge.log(
+                    "StatusLab DualPanel: deferred width calculation until native container layout; " +
+                        "reason=$reason, containerWidth=${container.width}, laidOut=${container.isLaidOut}"
+                )
+                scheduleApplyAfterLayout(container, reason)
+                return
+            }
+
+            val availableWidthPx = container.width
+            val availableWidthDp = availableWidthPx / density
+            val sideInsetPx = (16f * density).toInt()
+            val columnWidthPx = ((availableWidthPx - sideInsetPx * 2 - gapPx) / 2)
+                .coerceAtLeast((120f * density).toInt())
             logGeometry("AFTER_SET_SEPARATED", container, leftPanel, rightPanel)
 
             // updatePanelStyle() may refresh panelWidth from MIUI resources.
@@ -208,6 +222,42 @@ internal object NativeDualPanelHook {
         } finally {
             applying.set(false)
         }
+    }
+
+    private val applyAfterLayoutPending = AtomicBoolean(false)
+
+    /**
+     * Re-run sizing only after MIUI has measured the actual native container.
+     * This avoids treating displayMetrics.widthPixels as the panel's usable width.
+     */
+    private fun scheduleApplyAfterLayout(container: ViewGroup, reason: String) {
+        if (!applyAfterLayoutPending.compareAndSet(false, true)) return
+        val observer = container.viewTreeObserver
+        if (!observer.isAlive) {
+            applyAfterLayoutPending.set(false)
+            XposedBridge.log("StatusLab DualPanel: cannot defer sizing; view-tree observer is not alive.")
+            return
+        }
+        val listener = object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (!container.isAttachedToWindow || !container.isLaidOut || container.width <= 0) return
+                try {
+                    val current = container.viewTreeObserver
+                    if (current.isAlive) current.removeOnGlobalLayoutListener(this)
+                    applyAfterLayoutPending.set(false)
+                    XposedBridge.log(
+                        "StatusLab DualPanel: measured native container=${container.width}px; retrying sizing."
+                    )
+                    applyNativeColumns("post-layout:$reason")
+                } catch (t: Throwable) {
+                    applyAfterLayoutPending.set(false)
+                    XposedBridge.log(
+                        "StatusLab DualPanel: deferred sizing failed safely: ${t.javaClass.name}: ${t.message}"
+                    )
+                }
+            }
+        }
+        observer.addOnGlobalLayoutListener(listener)
     }
 
     private fun scheduleGeometryAfterLayout(
