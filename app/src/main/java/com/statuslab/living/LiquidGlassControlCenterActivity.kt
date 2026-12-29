@@ -147,7 +147,7 @@ class LiquidGlassControlCenterActivity : Activity() {
                 list.removeAllViews()
                 order.filter { it in selected }.forEachIndexed { index, id ->
                     val name = allTiles.firstOrNull { it.first == id }?.second ?: id
-                    val item = LinearLayout(this).apply {
+                    val item = LinearLayout(this@LiquidGlassControlCenterActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -204,7 +204,7 @@ class LiquidGlassControlCenterActivity : Activity() {
             addView(label("主题色", 14f, white, true))
             val colors = listOf("冰川蓝" to 0xFF65B9FF.toInt(), "极光紫" to 0xFFB49AFF.toInt(), "薄荷青" to 0xFF62E0C0.toInt())
             colors.forEach { (name, color) ->
-                val b = Button(this).apply {
+                val b = Button(this@LiquidGlassControlCenterActivity).apply {
                     text = "●  $name"
                     setTextColor(color)
                     isAllCaps = false
