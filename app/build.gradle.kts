@@ -11,8 +11,8 @@ android {
         applicationId = "com.statuslab.living"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.9.0-alpha-native-dual-panel"
+        versionCode = 17
+        versionName = "0.9.1-native-layout"
     }
 
     compileOptions {
