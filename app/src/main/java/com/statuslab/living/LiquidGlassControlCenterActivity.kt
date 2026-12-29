@@ -78,12 +78,12 @@ class LiquidGlassControlCenterActivity : Activity() {
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
         listOf("编辑", "排序", "主题", "设置").forEachIndexed { index, name ->
-            val b = Button(this).apply {
+            val b = Button(this@LiquidGlassControlCenterActivity).apply {
                 text = name
                 textSize = 13f
                 setTextColor(white)
                 isAllCaps = false
-                background = if (page == index) glassBackground(0xAA9CCFFF.toInt(), 20) else glassBackground(0x225FFFFFF, 20)
+                background = if (page == index) glassBackground(0xAA9CCFFF.toInt(), 20) else glassBackground(0x225FFFFF, 20)
                 setOnClickListener { page = index; render() }
             }
             nav.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
@@ -107,7 +107,7 @@ class LiquidGlassControlCenterActivity : Activity() {
             addView(label("勾选要常驻的功能。取消一个后即可选择其他功能，最多只能选择四个。", 12f, pale))
             addView(space(8))
             allTiles.forEach { (id, name) ->
-                val check = CheckBox(this).apply {
+                val check = CheckBox(this@LiquidGlassControlCenterActivity).apply {
                     text = name
                     textSize = 15f
                     setTextColor(white)
@@ -142,7 +142,7 @@ class LiquidGlassControlCenterActivity : Activity() {
             addView(label("长按卡片并拖到目标位置", 17f, white, true))
             addView(label("拖动结束后自动保存。这里的顺序就是主界面 2×2 的显示顺序。", 12f, pale))
             addView(space(10))
-            val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val list = LinearLayout(this@LiquidGlassControlCenterActivity).apply { orientation = LinearLayout.VERTICAL }
             fun rebuild() {
                 list.removeAllViews()
                 order.filter { it in selected }.forEachIndexed { index, id ->
