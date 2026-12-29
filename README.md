@@ -21,3 +21,10 @@
 - 不替换控制中心根 View 或 RecyclerView。
 - 不绕过 MIUI 原生 Adapter、面板路由、动画或生命周期。
 - Hook 失败只记录日志，不阻止 SystemUI 启动。
+
+
+## StatusLab Studio 0.9.2
+- Four shortcut slots with a maximum of four selected actions.
+- Local drag-and-drop ordering and saved preferences.
+- Theme controls and behavior settings are available in the Studio preview activity.
+- SystemUI geometry hooks remain outside this Studio UI change.
