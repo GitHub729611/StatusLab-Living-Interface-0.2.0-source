@@ -58,8 +58,35 @@ internal object NativeDualPanelHook {
                 }
             )
 
+            // MIUI can rebuild panel geometry after configuration/resource/style changes.
+            // Re-arm native mode after OEM refreshes instead of treating the first apply
+            // as permanent for the controller's entire lifetime.
+            val refreshMethods = listOf(
+                "updateResources",
+                "updatePanelStyle",
+                "updatePanelWidth",
+                "updatePanelSize"
+            )
+            for (methodName in refreshMethods) {
+                XposedBridge.hookAllMethods(
+                    XposedHelpers.findClass(MAIN_PANEL, loader),
+                    methodName,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            if (applying) return
+                            panelController = param.thisObject
+                            appliedController = null
+                            scheduleNativeColumns("oem-refresh:$methodName")
+                        }
+                    }
+                )
+            }
+
             installedLoader = loader
-            XposedBridge.log("StatusLab DualPanel: measured-layout native hooks installed.")
+            XposedBridge.log(
+                "StatusLab DualPanel: measured-layout native hooks installed; " +
+                    "OEM refresh re-arm hooks=${refreshMethods.joinToString()}"
+            )
         } catch (t: Throwable) {
             XposedBridge.log(
                 "StatusLab DualPanel: hook installation failed safely: ${t.javaClass.name}: ${t.message}"
