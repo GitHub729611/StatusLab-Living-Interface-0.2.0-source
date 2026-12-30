@@ -43,19 +43,7 @@ internal object NativeDualPanelHook {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         panelController = param.thisObject
-                        applyNativeColumns("onChildrenCreated")
-                    }
-                }
-            )
-
-            XposedHelpers.findAndHookMethod(
-                MAIN_PANEL,
-                loader,
-                "updateResources",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        panelController = param.thisObject
-                        applyNativeColumns("updateResources")
+                        scheduleNativeColumns("onChildrenCreated")
                     }
                 }
             )
@@ -70,26 +58,7 @@ internal object NativeDualPanelHook {
                         val orientation = context.resources.configuration.orientation
                         if (orientation != Configuration.ORIENTATION_PORTRAIT) return
                         panelController = param.thisObject
-                        applyNativeColumns("updateUseSeparatedPanels")
-                    }
-                }
-            )
-
-            // MIUI can request the single-column distribution during a style
-            // refresh. Restore the native separated distribution after that
-            // request, without modifying the distributor's view hierarchy.
-            XposedHelpers.findAndHookMethod(
-                DISTRIBUTOR,
-                loader,
-                "distributePanels",
-                Boolean::class.javaPrimitiveType,
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (applying) return
-                        val requestedSeparated = param.args?.firstOrNull() as? Boolean ?: false
-                        if (!requestedSeparated && panelController != null) {
-                            applyNativeColumns("MIUI distributePanels(false)")
-                        }
+                        scheduleNativeColumns("updateUseSeparatedPanels")
                     }
                 }
             )
@@ -100,6 +69,21 @@ internal object NativeDualPanelHook {
             XposedBridge.log(
                 "StatusLab DualPanel: hook installation failed safely: ${t.javaClass.name}: ${t.message}"
             )
+        }
+    }
+
+    /**
+     * Defer activation until the OEM callback completes so native width and
+     * LayoutParams initialization are not interrupted.
+     */
+    private fun scheduleNativeColumns(reason: String) {
+        val controller = panelController ?: return
+        try {
+            val container = XposedHelpers.getObjectField(controller, "mainPanelContainer") as? ViewGroup
+                ?: return
+            container.post { applyNativeColumns("deferred:$reason") }
+        } catch (t: Throwable) {
+            XposedBridge.log("StatusLab DualPanel: defer failed: ${t.javaClass.name}: ${t.message}")
         }
     }
 
