@@ -28,11 +28,9 @@ class StatusLabEntry : IXposedHookLoadPackage {
                         if (app.packageName != "com.android.systemui") return
 
                         XposedBridge.log("StatusLab: SystemUI Application.attach reached.")
-                        try {
-                            ChargingCapsule.install(app)
-                        } catch (t: Throwable) {
-                            XposedBridge.log("StatusLab: capsule initialization failed: ${t.stackTraceToString()}")
-                        }
+                        // Recovery experiment: disable the TYPE_STATUS_BAR_SUB_PANEL overlay.
+                        // This isolates whether the custom charging window is disturbing native status-bar layout.
+                        XposedBridge.log("StatusLab: charging overlay disabled for native status-bar recovery test.")
 
                         try {
                             PluginLoaderProbe.inspect(app)
