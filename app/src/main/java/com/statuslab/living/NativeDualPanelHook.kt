@@ -9,25 +9,21 @@ import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 
 /**
- * Re-enables MIUI's own two-column main panel in portrait.
- *
- * Important: MIUI's setUseSeparatedPanels(true) owns the horizontal container
- * orientation and the resource-defined center gutter. MIUI's updateResources /
- * updatePanelStyle / updatePanelSize pipeline owns panel sizing. We must not
- * replace those values with display-width-derived dimensions or hard-coded
- * margins, because that bypasses the native layout contract and can displace
- * the whole panel.
+ * Enables MIUI's native two-column main panel only after its container has
+ * received real measured dimensions. The OEM remains responsible for sizing,
+ * margins, gravity, panel insertion and resource-driven spacing.
  */
 internal object NativeDualPanelHook {
     private const val MAIN_PANEL =
         "miui.systemui.controlcenter.panel.main.MainPanelController"
-    private const val DISTRIBUTOR =
-        "miui.systemui.controlcenter.panel.main.MainPanelContentDistributor"
 
     @Volatile private var installedLoader: ClassLoader? = null
     @Volatile private var panelController: Any? = null
     @Volatile private var pluginContext: Context? = null
     @Volatile private var applying = false
+    @Volatile private var appliedController: Any? = null
+    private var pendingContainer: ViewGroup? = null
+    private var pendingLayoutListener: View.OnLayoutChangeListener? = null
 
     @Synchronized
     fun install(loader: ClassLoader, context: Context) {
@@ -55,8 +51,7 @@ internal object NativeDualPanelHook {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         if (applying) return
-                        val orientation = context.resources.configuration.orientation
-                        if (orientation != Configuration.ORIENTATION_PORTRAIT) return
+                        if (context.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
                         panelController = param.thisObject
                         scheduleNativeColumns("updateUseSeparatedPanels")
                     }
@@ -64,7 +59,7 @@ internal object NativeDualPanelHook {
             )
 
             installedLoader = loader
-            XposedBridge.log("StatusLab DualPanel: native controller hooks installed.")
+            XposedBridge.log("StatusLab DualPanel: measured-layout native hooks installed.")
         } catch (t: Throwable) {
             XposedBridge.log(
                 "StatusLab DualPanel: hook installation failed safely: ${t.javaClass.name}: ${t.message}"
@@ -73,30 +68,86 @@ internal object NativeDualPanelHook {
     }
 
     /**
-     * Defer activation until the OEM callback completes so native width and
-     * LayoutParams initialization are not interrupted.
+     * Do not run the OEM mode switch against the 0x0 container seen in earlier
+     * device logs. Wait for both the panel and its parent to be measured.
      */
+    @Synchronized
     private fun scheduleNativeColumns(reason: String) {
         val controller = panelController ?: return
+        if (appliedController === controller) {
+            XposedBridge.log("StatusLab DualPanel: already applied to this controller; reason=$reason")
+            return
+        }
+
         try {
             val container = XposedHelpers.getObjectField(controller, "mainPanelContainer") as? ViewGroup
                 ?: return
-            container.post { applyNativeColumns("deferred:$reason") }
+            if (pendingContainer === container && pendingLayoutListener != null) return
+
+            pendingContainer?.let { old ->
+                pendingLayoutListener?.let(old::removeOnLayoutChangeListener)
+            }
+            pendingContainer = container
+
+            val listener = object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    view: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int
+                ) {
+                    val parent = container.parent as? View
+                    val ready = container.isLaidOut &&
+                        container.width > 0 && container.height > 0 &&
+                        (parent == null || (parent.width > 0 && parent.height > 0))
+                    if (!ready) {
+                        XposedBridge.log(
+                            "StatusLab DualPanel: waiting for measured container; " +
+                                "container=${container.width}x${container.height}, " +
+                                "parent=${parent?.width}x${parent?.height}, reason=$reason"
+                        )
+                        return
+                    }
+
+                    container.removeOnLayoutChangeListener(this)
+                    pendingLayoutListener = null
+                    pendingContainer = null
+                    container.post { applyNativeColumns("measured:$reason") }
+                }
+            }
+            pendingLayoutListener = listener
+            container.addOnLayoutChangeListener(listener)
+
+            // If the OEM view was already laid out before the listener was added,
+            // schedule from its real dimensions rather than waiting for another pass.
+            val parent = container.parent as? View
+            if (container.isLaidOut && container.width > 0 && container.height > 0 &&
+                (parent == null || (parent.width > 0 && parent.height > 0))) {
+                container.removeOnLayoutChangeListener(listener)
+                pendingLayoutListener = null
+                pendingContainer = null
+                container.post { applyNativeColumns("already-measured:$reason") }
+            } else {
+                XposedBridge.log(
+                    "StatusLab DualPanel: deferred until measured; " +
+                        "container=${container.width}x${container.height}, " +
+                        "parent=${parent?.width}x${parent?.height}, reason=$reason"
+                )
+            }
         } catch (t: Throwable) {
             XposedBridge.log("StatusLab DualPanel: defer failed: ${t.javaClass.name}: ${t.message}")
         }
     }
 
-    /**
-     * Use only the OEM's native mode switch and distributor. In this mode
-     * setUseSeparatedPanels(true) inserts the left RecyclerView, sets the
-     * horizontal orientation and reads control_center_horizontal_margin_center.
-     * The OEM resource/style callbacks then calculate panelWidth and apply it.
-     */
     private fun applyNativeColumns(reason: String) {
         val controller = panelController ?: return
         val context = pluginContext ?: return
-        if (applying) return
+        if (applying || appliedController === controller) return
 
         applying = true
         try {
@@ -111,14 +162,24 @@ internal object NativeDualPanelHook {
                 ?: throw IllegalStateException("leftMainPanel is unavailable")
             val rightPanel = XposedHelpers.getObjectField(controller, "rightMainPanel") as? View
                 ?: throw IllegalStateException("rightMainPanel is unavailable")
+            val parent = container.parent as? View
+
+            if (!container.isLaidOut || container.width <= 0 || container.height <= 0 ||
+                (parent != null && (parent.width <= 0 || parent.height <= 0))) {
+                XposedBridge.log(
+                    "StatusLab DualPanel: aborting premature apply; " +
+                        "container=${container.width}x${container.height}, " +
+                        "parent=${parent?.width}x${parent?.height}, reason=$reason"
+                )
+                scheduleNativeColumns("retry-after-zero-size")
+                return
+            }
 
             logGeometry("BEFORE_NATIVE_MODE", container, leftPanel, rightPanel, reason)
 
-            // This OEM method owns insertion order, orientation and center gutter.
+            // Use the OEM mode switch and distributor; never overwrite OEM
+            // width, margins, gravity, translations or display-derived geometry.
             XposedHelpers.callMethod(controller, "setUseSeparatedPanels", true)
-
-            // Keep content placement in the OEM distributor. No manual width,
-            // margin, gravity, translation, or displayMetrics calculations.
             val distributor = XposedHelpers.getObjectField(controller, "distributor")
                 ?: throw IllegalStateException("native distributor is unavailable")
             XposedHelpers.callMethod(distributor, "distributePanels", true)
@@ -127,12 +188,14 @@ internal object NativeDualPanelHook {
             leftPanel.requestLayout()
             rightPanel.requestLayout()
             container.requestLayout()
+            appliedController = controller
 
-            logGeometry("NATIVE_MODE_REQUESTED", container, leftPanel, rightPanel, reason)
             XposedBridge.log(
-                "StatusLab DualPanel: requested OEM separated-panel mode; " +
-                    "OEM owns panel width and center gutter, reason=$reason"
+                "StatusLab DualPanel: native separated mode applied after measured layout; reason=$reason"
             )
+            container.post {
+                logGeometry("AFTER_NATIVE_LAYOUT_REQUEST", container, leftPanel, rightPanel, reason)
+            }
         } catch (t: Throwable) {
             XposedBridge.log(
                 "StatusLab DualPanel: native mode request failed safely: ${t.javaClass.name}: ${t.message}"
